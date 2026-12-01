@@ -7,4 +7,4 @@ const contents =
 export const ENDPOINT = contents + 'ledger.json';
 export const SHARING_ENDPOINT = contents + 'sharing.json';
 export const VIEW_FEED =
-  'https://raw.githubusercontent.com/nikspiks-101/ghxst-portfolio-views/main/portfolio.json';
+  'https://api.github.com/repos/nikspiks-101/ghxst-portfolio-views/contents/portfolio.json?ref=main';
