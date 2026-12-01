@@ -145,7 +145,7 @@ export async function showSharing(api, openDialog) {
         ++revision;
         clearTimeout(timer);
         root.innerHTML =
-          '<p class="intro">Turn off this link for everyone who has it? Creating another link later gives you a new address.</p><p role="status" class="share-status"></p><div class="form-actions">' +
+          '<p class="intro">Turn off updates for everyone with this link? It can still unlock archived versions from the time it was active. A new link gets a new address.</p><p role="status" class="share-status"></p><div class="form-actions">' +
           button('keep', 'Keep sharing') +
           button('stop', 'Turn off link', 'btn danger') +
           '</div>';
