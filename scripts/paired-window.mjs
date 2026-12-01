@@ -20,23 +20,33 @@ window.addEventListener('message', (event) => {
     if (
       !data ||
       typeof data.id !== 'string' ||
-      !['read', 'save'].includes(data.action)
+      !['read', 'save', 'readSharing', 'saveSharing'].includes(data.action)
     )
       return;
     try {
+      const sharing =
+        data.action === 'readSharing' || data.action === 'saveSharing';
+      const write = data.action === 'save' || data.action === 'saveSharing';
       const options = {
-        method: data.action === 'save' ? 'POST' : 'GET',
+        method: write ? 'POST' : 'GET',
         headers: { Authorization: 'Bearer ' + token },
         credentials: 'omit',
         cache: 'no-store',
         redirect: 'error',
         signal: AbortSignal.timeout(22000)
       };
-      if (data.action === 'save') {
+      if (write) {
         options.headers['Content-Type'] = 'application/json';
-        options.body = JSON.stringify({ sha: data.sha, change: data.change });
+        options.body = JSON.stringify(
+          sharing
+            ? { sha: data.sha, settings: data.settings }
+            : { sha: data.sha, change: data.change }
+        );
       }
-      const response = await fetch('/api/ledger', options);
+      const response = await fetch(
+        sharing ? '/api/sharing' : '/api/ledger',
+        options
+      );
       const payload = await response.json();
       channel.port1.postMessage({
         id: data.id,

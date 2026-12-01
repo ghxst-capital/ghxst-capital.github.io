@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { applyChange, calculate } from '../site/ledger.mjs';
+import { sharingSettings } from '../site/sharing.mjs';
 import { OWNER, DATA_REPO, LOCAL, PAGES } from '../site/config.mjs';
 
 const files = fileURLToPath(new URL('../site/', import.meta.url)),
@@ -14,20 +15,22 @@ const branch = process.env.GHXST_DATA_BRANCH || 'main';
 const origins = new Set([local.origin]);
 const sessions = new Map(),
   acceptedHost = local.host;
-const route = 'repos/' + OWNER + '/' + DATA_REPO + '/contents/ledger.json';
+const contents = 'repos/' + OWNER + '/' + DATA_REPO + '/contents/';
 const headers = {
   'Cache-Control': 'no-store',
   'Referrer-Policy': 'no-referrer',
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY'
 };
-function gh(method, data) {
+function gh(method, filename, data) {
   return new Promise((resolve, reject) => {
     const args = [
       'api',
       '-X',
       method,
-      route + (method === 'GET' ? '?ref=' + encodeURIComponent(branch) : ''),
+      contents +
+        filename +
+        (method === 'GET' ? '?ref=' + encodeURIComponent(branch) : ''),
       '--header',
       'Accept: application/vnd.github+json'
     ];
@@ -69,12 +72,19 @@ function gh(method, data) {
   });
 }
 async function readLedger() {
-  const file = await gh('GET');
+  const file = await gh('GET', 'ledger.json');
   const state = JSON.parse(
     Buffer.from(file.content, 'base64').toString('utf8')
   );
   calculate(state);
   return { state, sha: file.sha };
+}
+async function readSharing() {
+  const file = await gh('GET', 'sharing.json');
+  const settings = sharingSettings(
+    JSON.parse(Buffer.from(file.content, 'base64').toString('utf8'))
+  );
+  return { settings, sha: file.sha };
 }
 function issueToken(origin) {
   for (const [key, s] of sessions)
@@ -116,7 +126,7 @@ const server = http.createServer(async (req, res) => {
   }
   if (
     req.method === 'OPTIONS' &&
-    url.pathname === '/api/ledger' &&
+    ['/api/ledger', '/api/sharing'].includes(url.pathname) &&
     origins.has(origin)
   ) {
     res.writeHead(204, {
@@ -139,7 +149,7 @@ const server = http.createServer(async (req, res) => {
       return res.end(
         '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="mac-session" content="' +
           issueToken(local.origin) +
-          '"><title>Portfolio · Ghxst Capital Management</title><style>html,body{height:100%;margin:0;background:#101310;color:#e6ecdf;font:16px system-ui}iframe{display:block;width:100%;height:100%;border:0}aside{position:fixed;bottom:1rem;left:1rem;padding:1rem;background:#253024;border-radius:.6rem}a{color:#b7fa78}</style></head><body><iframe title="Ghxst portfolio on GitHub Pages" src="' +
+          '"><title>Portfolio · Ghxst Capital Management</title><style>html,body{height:100%;margin:0;background:#101310;color:#e6ecdf;font:16px system-ui}iframe{display:block;width:100%;height:100%;border:0}aside{position:fixed;bottom:1rem;left:1rem;padding:1rem;background:#253024;border-radius:.6rem}a{color:#b7fa78}</style></head><body><iframe title="Ghxst portfolio on GitHub Pages" allow="clipboard-write" src="' +
           PAGES +
           '#mac" referrerpolicy="no-referrer"></iframe><aside hidden>The hosted dashboard is taking longer to open. <a href="/local">Open the local dashboard</a></aside><script type="module" src="/paired-window.mjs"></script></body></html>'
       );
@@ -177,7 +187,8 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': type });
       return res.end(file);
     }
-    if (url.pathname !== '/api/ledger') return send(res, 404, {});
+    if (!['/api/ledger', '/api/sharing'].includes(url.pathname))
+      return send(res, 404, {});
     const token = req.headers.authorization?.match(
         /^Bearer ([-_A-Za-z0-9]+)$/
       )?.[1],
@@ -189,12 +200,32 @@ const server = http.createServer(async (req, res) => {
       session.origin !== (origin || local.origin)
     )
       return send(res, 401, { error: 'Reconnect to the portfolio.' });
-    if (req.method === 'GET') return send(res, 200, await readLedger());
+    const sharing = url.pathname === '/api/sharing';
+    if (req.method === 'GET')
+      return send(res, 200, await (sharing ? readSharing() : readLedger()));
     if (req.method !== 'POST') return send(res, 405, {});
     if (!req.headers['content-type']?.startsWith('application/json'))
       return send(res, 415, {});
-    const { sha, change } = await body(req),
-      current = await readLedger();
+    const { sha, change, settings } = await body(req);
+    if (sharing) {
+      const next = sharingSettings(settings);
+      const current = await readSharing();
+      if (sha !== current.sha)
+        return send(res, 409, {
+          error:
+            'Sharing changed on another device. Reopen Share to see the current link.'
+        });
+      const file = await gh('PUT', 'sharing.json', {
+        message: 'Update viewer access',
+        branch,
+        sha,
+        content: Buffer.from(JSON.stringify(next, null, 2) + '\n').toString(
+          'base64'
+        )
+      });
+      return send(res, 200, { settings: next, sha: file.content.sha });
+    }
+    const current = await readLedger();
     const updated = applyChange(current.state, change);
     if (JSON.stringify(updated) === JSON.stringify(current.state))
       return send(res, 200, current);
@@ -202,7 +233,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 409, {
         error: 'New entries have arrived. Refresh and review before saving.'
       });
-    const file = await gh('PUT', {
+    const file = await gh('PUT', 'ledger.json', {
       message: 'Update portfolio ledger',
       branch,
       sha,

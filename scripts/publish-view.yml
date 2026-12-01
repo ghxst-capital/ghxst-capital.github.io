@@ -1,0 +1,42 @@
+name: Publish read-only portfolio
+on:
+  push:
+    branches: [main]
+    paths: ['ledger.json', 'sharing.json', 'scripts/publish-view.mjs', 'site/**', '.github/workflows/publish-view.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: publish-read-only-portfolio
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Read current private source
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: main
+          path: source
+          persist-credentials: false
+          sparse-checkout: |
+            site
+            scripts
+      - name: Open viewer feed
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          repository: nikspiks-101/ghxst-portfolio-views
+          ref: main
+          path: feed
+          ssh-key: ${{ secrets.VIEW_FEED_DEPLOY_KEY }}
+      - name: Publish the encrypted view
+        shell: bash
+        run: |
+          set -euo pipefail
+          node source/scripts/publish-view.mjs source feed
+          git -C feed add -- portfolio.json
+          if ! git -C feed diff --cached --quiet; then
+            git -C feed -c user.name='Ghxst Capital' -c user.email='portfolio@users.noreply.github.com' commit -m 'Refresh read-only view'
+            git -C feed push origin HEAD:main
+          fi

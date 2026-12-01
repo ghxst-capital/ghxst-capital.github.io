@@ -1,5 +1,6 @@
 import { applyChange, calculate } from './ledger.mjs';
-import { ENDPOINT, LOCAL } from './config.mjs';
+import { ENDPOINT, LOCAL, SHARING_ENDPOINT } from './config.mjs';
+import { sharingSettings } from './sharing.mjs';
 
 const encoder = new TextEncoder(),
   decoder = new TextDecoder();
@@ -10,10 +11,13 @@ export function encodeState(s) {
     binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
   return btoa(binary);
 }
-export function decodeState(content) {
-  const state = JSON.parse(
+function decode(content) {
+  return JSON.parse(
     decoder.decode(Uint8Array.from(atob(content), (ch) => ch.charCodeAt(0)))
   );
+}
+export function decodeState(content) {
+  const state = decode(content);
   calculate(state);
   return state;
 }
@@ -68,6 +72,9 @@ export function pairedConnection() {
         mode: 'mac',
         read: () => call('read'),
         save: (packet, change) => call('save', { sha: packet.sha, change }),
+        readSharing: () => call('readSharing'),
+        saveSharing: (sha, settings) =>
+          call('saveSharing', { sha, settings: sharingSettings(settings) }),
         close: () => port.close()
       });
     }
@@ -109,7 +116,9 @@ export function connection(mode, token) {
         (response.status === 422 && mode === 'github')
       )
         throw new Error(
-          'The ledger changed. Refresh the latest entries, review your inputs and save again.'
+          url.includes('sharing')
+            ? 'Sharing changed on another device. Reopen Share to see the current link.'
+            : 'The ledger changed. Refresh the latest entries, review your inputs and save again.'
         );
       if ([401, 403, 404].includes(response.status))
         throw new Error(
@@ -155,5 +164,30 @@ export function connection(mode, token) {
     });
     return { state, sha: response.content.sha };
   }
-  return { read, save, mode };
+  async function readSharing() {
+    if (mode === 'mac') return request(macOrigin + '/api/sharing');
+    const file = await request(SHARING_ENDPOINT + '?ref=main');
+    return { settings: sharingSettings(decode(file.content)), sha: file.sha };
+  }
+  async function saveSharing(sha, value) {
+    const settings = sharingSettings(value);
+    if (mode === 'mac')
+      return request(macOrigin + '/api/sharing', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sha, settings })
+      });
+    const file = await request(SHARING_ENDPOINT, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: 'Update viewer access',
+        branch: 'main',
+        sha,
+        content: encodeState(settings)
+      })
+    });
+    return { settings, sha: file.content.sha };
+  }
+  return { read, save, readSharing, saveSharing, mode };
 }
