@@ -20,6 +20,8 @@ import {
   tone
 } from './ui.mjs';
 import { drawChart } from './chart.mjs';
+import { InactiveLink, viewerConnection } from './sharing.mjs';
+import { showSharing } from './share-dialog.mjs';
 
 const $ = (s) => document.querySelector(s),
   main = $('#workspace'),
@@ -30,6 +32,9 @@ const viewNames = {
   activity: 'Activity',
   contributors: 'Contributors'
 };
+const shared = new URLSearchParams(location.search).has('view');
+let checkingShared = false,
+  sharedWarning = '';
 let api,
   packet,
   model,
@@ -102,6 +107,9 @@ function top() {
   $('#account').innerHTML =
     icon('lock', 15) + (model ? 'Private ledger' : 'Private access');
   $('#account').dataset.action = model ? 'account' : 'access';
+  $('#account').hidden = shared;
+  $('#viewer-badge').hidden = !shared;
+  if (shared) $('#viewer-badge').innerHTML = icon('shield', 15) + 'Read-only';
 }
 function gate(message = '') {
   observer?.disconnect();
@@ -233,21 +241,28 @@ function activityTable(list, compact = false) {
     list
       .map((h) => {
         const e = h.entry;
+        const nameStart = shared
+          ? '<span class="entry-name">'
+          : '<button class="entry-name entry-edit" data-action="edit-' +
+            esc(e.id) +
+            '" aria-label="Edit ' +
+            esc(labelFor(e.type)) +
+            ' on ' +
+            dateText(e.date) +
+            '">';
         return (
-          '<tr><td><button class="entry-name entry-edit" data-action="edit-' +
-          esc(e.id) +
-          '" aria-label="Edit ' +
-          esc(labelFor(e.type)) +
-          ' on ' +
-          dateText(e.date) +
-          '"><i class="entry-icon ' +
+          '<tr><td>' +
+          nameStart +
+          '<i class="entry-icon ' +
           (e.type === 'valuation' ? 'is-mark' : '') +
           '">' +
           icon(entryIcon(e.type), 16) +
           '</i><span>' +
           labelFor(e.type) +
           (compact || !e.note ? '' : '<small>' + esc(e.note) + '</small>') +
-          '</span></button></td><td>' +
+          '</span>' +
+          (shared ? '</span>' : '</button>') +
+          '</td><td>' +
           esc(byId.get(e.person) || '—') +
           '</td><td>' +
           dateText(e.date) +
@@ -289,8 +304,11 @@ function overview() {
       icon('calendar', 15) +
         'Latest valuation <span class="sep">/</span> ' +
         dateText(last?.date),
-      action('valuation', 'Record value', 'btn', 'chart') +
-        action('deposit', 'Add deposit', 'btn primary', 'plus')
+      shared
+        ? action('viewer-refresh', 'Refresh', 'btn', 'refresh')
+        : action('share', 'Share', 'btn', 'share') +
+            action('valuation', 'Record value', 'btn', 'chart') +
+            action('deposit', 'Add deposit', 'btn primary', 'plus')
     ) +
     '<div class="stats">' +
     stat('Portfolio value', 'wallet', money(model.value), foot) +
@@ -355,7 +373,7 @@ function activities() {
       'Activity',
       'Cash transfers and recorded valuations.',
       action('export', 'Export CSV', 'btn', 'download') +
-        action('deposit', 'Add entry', 'btn primary', 'plus')
+        (shared ? '' : action('deposit', 'Add entry', 'btn primary', 'plus'))
     ) +
     '<section class="panel"><div class="activity-tools"><label class="search">' +
     icon('search') +
@@ -387,7 +405,7 @@ function contributors() {
     heading(
       'Contributors',
       'Ownership and investment results by contributor.',
-      action('person', 'Add contributor', 'btn primary', 'plus')
+      shared ? '' : action('person', 'Add contributor', 'btn primary', 'plus')
     ) +
     '<section class="panel"><div class="panel-title"><h2>Investor balances</h2><span class="muted">' +
     dateText(model.last?.date) +
@@ -436,8 +454,14 @@ function paint() {
   ({ overview, activity: activities, contributors })[view]();
   main.insertAdjacentHTML(
     'beforeend',
-    '<footer><span><i></i>Manual valuations</span><span>USD · US dollars</span></footer>'
+    (shared
+      ? '<p id="shared-warning" class="form-error" role="status"></p>'
+      : '') +
+      '<footer><span><i></i>Manual valuations</span><span>' +
+      (shared ? 'Checks for updates every 2 min · ' : '') +
+      'USD · US dollars</span></footer>'
   );
+  if (shared) $('#shared-warning').textContent = sharedWarning;
 }
 function setPacket(p) {
   const m = calculate(p.state);
@@ -683,7 +707,7 @@ function changeFrom(form) {
   };
 }
 async function submit(form) {
-  if (pending) return;
+  if (shared || pending) return;
   const btn = form.querySelector('[type=submit]');
   const label = btn.textContent;
   pending = true;
@@ -767,10 +791,26 @@ function exportCSV() {
 }
 async function act(a) {
   if (pending) return;
+  if (shared) {
+    if (a === 'viewer-refresh') return refreshShared(true);
+    if (
+      ![
+        'view-overview',
+        'view-activity',
+        'view-contributors',
+        'period-1M',
+        'period-3M',
+        'period-ALL',
+        'export'
+      ].includes(a)
+    )
+      return;
+  }
   if (a === 'close') return closeDialog();
   if (a === 'account' || a === 'access') return accountDialog();
   if (a === 'github') return ghDialog();
   if (!model) return;
+  if (a === 'share') return showSharing(api, openDialog);
   if (a.startsWith('view-')) {
     view = a.slice(5);
     paint();
@@ -877,8 +917,68 @@ const pair =
   new URLSearchParams(location.hash.slice(1)).get('pair') ||
   history.state?.pair;
 const originalSite = 'https://nikspiks-101.github.io/ghxst-capital-management/';
-if (window.parent === window && new URL('.', location.href).href === originalSite) {
+async function refreshShared(manual = false) {
+  if (checkingShared) return;
+  checkingShared = true;
+  const refresh = main.querySelector('[data-action=viewer-refresh]');
+  if (refresh) refresh.disabled = true;
+  try {
+    const fresh = await api.read();
+    sharedWarning = '';
+    if (packet?.sha !== fresh.sha) setPacket(fresh);
+    else if ($('#shared-warning')) $('#shared-warning').textContent = '';
+    if (manual) toast('Shared portfolio is up to date.');
+  } catch (e) {
+    if (!model || e instanceof InactiveLink) {
+      observer?.disconnect();
+      model = packet = null;
+      query = '';
+      top();
+      main.innerHTML =
+        '<section class="shared-empty"><div class="gate-lock">' +
+        icon('shield', 22) +
+        '</div><h1>Shared portfolio</h1><p>' +
+        esc(e.message) +
+        '</p>' +
+        action('viewer-refresh', 'Check again', 'btn', 'refresh') +
+        '</section>';
+    } else {
+      sharedWarning = 'Showing the last loaded portfolio. ' + e.message;
+      $('#shared-warning').textContent = sharedWarning;
+      if (manual) toast('Could not refresh the shared view.');
+    }
+  } finally {
+    checkingShared = false;
+    if (refresh) refresh.disabled = false;
+  }
+}
+if (
+  window.parent === window &&
+  new URL('.', location.href).href === originalSite
+) {
   location.replace(PAGES);
+} else if (shared) {
+  document.title = 'Shared portfolio · Ghxst Capital Management';
+  const fragment = location.hash;
+  api = viewerConnection(fragment.slice(1));
+  top();
+  document.querySelector('.skip').addEventListener('click', (e) => {
+    e.preventDefault();
+    main.focus();
+  });
+  window.addEventListener('hashchange', () => {
+    if (location.hash !== fragment) location.reload();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void refreshShared();
+  });
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted) void refreshShared();
+  });
+  setInterval(() => {
+    if (!document.hidden) void refreshShared();
+  }, 120000);
+  await refreshShared();
 } else if (location.hash === '#mac' && window.parent !== window) {
   try {
     api = await pairedConnection();

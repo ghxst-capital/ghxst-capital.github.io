@@ -1321,6 +1321,44 @@ input[type='date'] {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.viewer-address {
+  display: block;
+  margin: 18px 0 0;
+  font-weight: 550;
+  font-size: 0.88rem;
+}
+.viewer-address input {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+.share-status {
+  margin-top: 14px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.btn.danger {
+  color: #ffacb9;
+  border-color: #74424c;
+}
+.shared-empty {
+  max-width: 560px;
+  padding: 36px 0;
+}
+.shared-empty p {
+  color: var(--muted);
+  margin: 14px 0 22px;
+}
+.heading .actions {
+  flex-wrap: wrap;
+}
+#viewer-badge {
+  color: var(--lime);
+}
+#shared-warning:empty {
+  display: none;
+}
 .ring span {
   text-align: center;
   line-height: 1.1;
