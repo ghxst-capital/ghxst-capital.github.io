@@ -1,0 +1,44 @@
+import {applyChange,calculate} from './ledger.mjs';
+import {ENDPOINT,LOCAL} from './config.mjs';
+
+const encoder=new TextEncoder(),decoder=new TextDecoder();
+export function encodeState(s) {
+  const bytes=encoder.encode(JSON.stringify(s,null,2)+'\n');
+  let binary='';
+  for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+  return btoa(binary);
+}
+export function decodeState(content) {
+  const state=JSON.parse(decoder.decode(Uint8Array.from(atob(content),ch=>ch.charCodeAt(0))));
+  calculate(state);return state;
+}
+const NETWORK='Could not reach the ledger. Check your connection and retry.';
+export function connection(mode,token) {
+  async function request(url,options={}) {
+    let response;
+    try {response=await fetch(url,{...options,cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(22000),headers:{Authorization:'Bearer '+token,Accept:'application/json',...options.headers}});}
+    catch{throw new Error(mode==='mac'?'The Mac connection is unavailable. Open the local dashboard or reconnect to this Mac.':NETWORK);}
+    if(!response.ok) {
+      if(response.status===409||response.status===422&&mode==='github') throw new Error('The ledger changed. Refresh the latest entries, review your inputs and save again.');
+      if([401,403,404].includes(response.status)) throw new Error(mode==='mac'?'Your Mac session has expired. Reconnect to open the portfolio.':'GitHub could not open the private ledger. Check the token, repository selection and Contents permission.');
+      let detail;try{detail=await response.json();}catch{}
+      throw new Error(mode==='mac'&&detail?.error?detail.error:NETWORK);
+    }
+    return response.json();
+  }
+  async function read() {
+    if(mode==='mac') {
+      const packet=await request(LOCAL+'/api/ledger');calculate(packet.state);return packet;
+    }
+    const file=await request(ENDPOINT+'?ref=main');
+    return {state:decodeState(file.content),sha:file.sha};
+  }
+  async function save(packet,change) {
+    const state=applyChange(packet.state,change);
+    if(mode==='mac') return request(LOCAL+'/api/ledger',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sha:packet.sha,change})});
+    if(JSON.stringify(state)===JSON.stringify(packet.state))return packet;
+    const response=await request(ENDPOINT,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:'Update portfolio ledger',content:encodeState(state),sha:packet.sha,branch:'main'})});
+    return {state,sha:response.content.sha};
+  }
+  return {read,save,mode};
+}

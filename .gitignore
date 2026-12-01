@@ -1,0 +1,8 @@
+.DS_Store
+.private/
+outputs/
+node_modules/
+*.xlsx
+*.xlsm
+*.log
+test-results/
