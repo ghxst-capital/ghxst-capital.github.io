@@ -107,7 +107,19 @@ export async function openLedger(envelope, key) {
   }
   return viewerLedger(JSON.parse(fromUtf8.decode(plain)));
 }
+let retryAt = 0;
+function limitMessage() {
+  return new Error(
+    'GitHub is limiting refreshes. Try again after ' +
+      new Date(retryAt).toLocaleTimeString([], {
+        hour: 'numeric',
+        minute: '2-digit'
+      }) +
+      '.'
+  );
+}
 export async function readEnvelope() {
+  if (Date.now() < retryAt) throw limitMessage();
   const url = new URL(VIEW_FEED);
   url.searchParams.set('check', String(Date.now()));
   let response;
@@ -117,6 +129,7 @@ export async function readEnvelope() {
       credentials: 'omit',
       redirect: 'error',
       cache: 'no-store',
+      headers: { Accept: 'application/vnd.github.raw+json' },
       referrerPolicy: 'no-referrer',
       signal: AbortSignal.timeout(12000)
     });
@@ -126,6 +139,17 @@ export async function readEnvelope() {
     );
   }
   if (response.status === 404) throw new InactiveLink();
+  if (
+    response.status === 429 ||
+    (response.status === 403 &&
+      response.headers.get('x-ratelimit-remaining') === '0')
+  ) {
+    retryAt = Math.max(
+      Date.now() + 60000,
+      Number(response.headers.get('x-ratelimit-reset')) * 1000 || 0
+    );
+    throw limitMessage();
+  }
   if (!response.ok)
     throw new Error(
       'The shared portfolio is temporarily unavailable. Try again shortly.'

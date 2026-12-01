@@ -118,12 +118,18 @@ test('a viewer can make anonymous public GET requests only', async (t) => {
   let requests = 0;
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     requests++;
-    assert.equal(url.origin, 'https://raw.githubusercontent.com');
+    assert.equal(url.origin, 'https://api.github.com');
+    assert.equal(
+      url.pathname,
+      '/repos/nikspiks-101/ghxst-portfolio-views/contents/portfolio.json'
+    );
     assert.equal(options.method, 'GET');
     assert.equal(options.credentials, 'omit');
     assert.equal(options.referrerPolicy, 'no-referrer');
     assert.ok(!JSON.stringify([url.href, options]).includes(key));
-    assert.equal(options.headers, undefined);
+    assert.deepEqual(options.headers, {
+      Accept: 'application/vnd.github.raw+json'
+    });
     return Response.json(sealed);
   });
   const viewer = viewerConnection(key);

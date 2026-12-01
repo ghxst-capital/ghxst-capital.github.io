@@ -92,7 +92,7 @@ export async function showSharing(api, openDialog) {
       message =
         e instanceof InactiveLink
           ? 'GitHub is preparing your viewer link. You can close this window and return to Share.'
-          : 'Could not check the live view. Retrying shortly…';
+          : e.message;
     }
     if (!visible() || current !== revision) return;
     const copy = root.querySelector('[data-share=copy]');
