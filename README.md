@@ -4,7 +4,7 @@ A GitHub Pages portfolio tracker for cash transfers, valuations and contributor 
 
 ## Open the portfolio
 
-Use **Open on this Mac** on the hosted site to pair with the local connection. The browser receives a short-lived, ledger-only session. The Mac connection binds to loopback and uses its authenticated GitHub CLI to read or update the single ledger file. Its local dashboard is available at <http://127.0.0.1:47361/local>.
+Use **Open on this Mac** on the hosted site to pair with the local connection. The Mac opens the GitHub Pages dashboard in a full-window frame and passes ledger requests over a browser message channel. The Mac session credential stays on the local origin. The connection binds to loopback and uses its authenticated GitHub CLI to read or update the single ledger file. Its local dashboard is available at <http://127.0.0.1:47361/local>.
 
 On another device, choose **Connect with GitHub** and use a fine-grained personal access token limited to the private ledger repository with Contents read and write permission. The tab holds the token in memory and sends it directly to the GitHub API. People listed as contributors are accounting records. Recording a contributor grants no access to the website or repository.
 

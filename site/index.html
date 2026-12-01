@@ -1,28 +1,47 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#101310">
-  <meta name="referrer" content="no-referrer">
-  <meta name="robots" content="noindex,nofollow">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com http://127.0.0.1:47361; object-src 'none'; base-uri 'none'; form-action 'none'">
-  <title>Portfolio · Ghxst Capital Management</title>
-  <link rel="icon" href="./mark.svg" type="image/svg+xml">
-  <link rel="preload" href="./geist-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="./style.css">
-</head>
-<body>
-  <a class="skip" href="#workspace">Skip to portfolio</a>
-  <header class="bar"><div class="bar-inner">
-    <div class="brand"><img src="./mark.svg" width="40" height="40" alt=""><div><b>GHXST</b><span>CAPITAL MANAGEMENT</span></div></div>
-    <nav id="nav" class="nav" aria-label="Portfolio" hidden></nav>
-    <button id="account" class="connection" type="button"></button>
-  </div></header>
-  <main id="workspace" tabindex="-1"><div class="opening" aria-live="polite">Opening portfolio…</div></main>
-  <dialog id="dialog"><div id="dialog-body"></div></dialog>
-  <div id="toast" aria-live="polite" role="status"></div>
-  <noscript>Enable JavaScript to open the portfolio.</noscript>
-  <script type="module" src="./app.mjs"></script>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#101310" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com http://127.0.0.1:47361; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Portfolio · Ghxst Capital Management</title>
+    <link rel="icon" href="./mark.svg" type="image/svg+xml" />
+    <link
+      rel="preload"
+      href="./geist-latin.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <a class="skip" href="#workspace">Skip to portfolio</a>
+    <header class="bar">
+      <div class="bar-inner">
+        <div class="brand">
+          <img src="./mark.svg" width="40" height="40" alt="" />
+          <div><b>GHXST</b><span>CAPITAL MANAGEMENT</span></div>
+        </div>
+        <nav id="nav" class="nav" aria-label="Portfolio" hidden></nav>
+        <button id="account" class="connection" type="button"></button>
+      </div>
+    </header>
+    <main id="workspace" tabindex="-1">
+      <div class="opening" aria-live="polite">Opening portfolio…</div>
+    </main>
+    <dialog id="dialog"><div id="dialog-body"></div></dialog>
+    <div id="toast" aria-live="polite" role="status"></div>
+    <noscript>Enable JavaScript to open the portfolio.</noscript>
+    <script type="module" src="./app.mjs"></script>
+  </body>
 </html>
