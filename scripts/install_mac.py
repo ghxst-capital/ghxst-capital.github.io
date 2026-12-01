@@ -4,6 +4,7 @@ import os
 import plistlib
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -31,10 +32,22 @@ shutil.copy2(root / "scripts/mac-connection.mjs", install / "scripts/mac-connect
 shutil.copy2(root / "scripts/paired-window.mjs", install / "scripts/paired-window.mjs")
 label = "com.ghxst.portfolio-connection"
 plist = agents / (label+".plist")
-plist.write_bytes(plistlib.dumps({"Label":label,"ProgramArguments":[node,str(install/"scripts/mac-connection.mjs")],"RunAtLoad":True,"KeepAlive":True,"ThrottleInterval":10,"EnvironmentVariables":env,"StandardOutPath":str(logs/"connection.log"),"StandardErrorPath":str(logs/"connection-error.log")}))
+configuration = plistlib.dumps({"Label":label,"ProgramArguments":[node,str(install/"scripts/mac-connection.mjs")],"RunAtLoad":True,"KeepAlive":True,"ThrottleInterval":10,"EnvironmentVariables":env,"StandardOutPath":str(logs/"connection.log"),"StandardErrorPath":str(logs/"connection-error.log")})
+same_configuration = plist.exists() and plist.read_bytes() == configuration
+plist.write_bytes(configuration)
 domain = f"gui/{os.getuid()}"
-probe=subprocess.run(["launchctl","print",domain+"/"+label],capture_output=True)
-if probe.returncode==0:
-    subprocess.run(["launchctl","bootout",domain+"/"+label],check=True)
-subprocess.run(["launchctl","bootstrap",domain,str(plist)],check=True)
+service = domain+"/"+label
+loaded = subprocess.run(["launchctl","print",service],capture_output=True).returncode == 0
+if loaded and same_configuration:
+    subprocess.run(["launchctl","kickstart","-k",service],check=True)
+else:
+    if loaded:
+        subprocess.run(["launchctl","bootout",service],check=True)
+    for attempt in range(6):
+        result = subprocess.run(["launchctl","bootstrap",domain,str(plist)],capture_output=True,text=True)
+        if result.returncode == 0:
+            break
+        if result.returncode != 5 or attempt == 5:
+            raise SystemExit(result.stderr.strip())
+        time.sleep(0.5 * (attempt+1))
 print("Mac connection installed. Open http://127.0.0.1:47361/open")

@@ -275,6 +275,9 @@ function overview() {
         '">' +
         icon(last.pnl < 0 ? 'down' : last.pnl > 0 ? 'up' : 'pulse', 15) +
         signed(last.pnl) +
+        (model.periodReturn === null
+          ? ''
+          : ' (' + pct(model.periodReturn, true) + ')') +
         '</span><span>since ' +
         dateText(prior.date, false) +
         '</span>'
@@ -794,9 +797,24 @@ async function act(a) {
   if (a === 'refresh' || a === 'refresh-form') {
     pending = true;
     try {
-      setPacket(await api.read());
+      const editing = $('#entry-form')?.dataset.edit === 'yes';
+      const previous =
+        editing && packet.state.entries.find((e) => e.id === changeId);
+      const latest = await api.read();
+      const current =
+        editing && latest.state.entries.find((e) => e.id === changeId);
+      setPacket(latest);
       if (a === 'refresh') dialog.close();
-      else {
+      else if (
+        previous &&
+        current &&
+        JSON.stringify(previous) !== JSON.stringify(current)
+      ) {
+        entryForm(current.type, current);
+        errorText(
+          'Another editor updated this entry. The form now shows the saved values. Review them before making your correction.'
+        );
+      } else {
         errorText('Latest entries loaded. Review the amounts and save again.');
         updateDateHint();
       }
