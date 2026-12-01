@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { calculate } from '../site/ledger.mjs';
+import { SHARING_ENDPOINT } from '../site/config.mjs';
+import { connection, encodeState } from '../site/storage.mjs';
 import {
   InactiveLink,
   newViewKey,
@@ -129,6 +131,37 @@ test('a viewer can make anonymous public GET requests only', async (t) => {
   assert.deepEqual((await viewer.read()).state, viewerLedger(ledger));
   await assert.rejects(viewerConnection('broken').read(), InactiveLink);
   assert.equal(requests, 1);
+});
+test('token-based owners use versioned private settings with conflict detection', async (t) => {
+  const owner = connection('github', 'test-owner');
+  let settings = { version: 1, key: null },
+    sha = 'original';
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(new URL(url).origin, 'https://api.github.com');
+    assert.equal(options.headers.Authorization, 'Bearer test-owner');
+    if (!options.method) {
+      assert.equal(url, SHARING_ENDPOINT + '?ref=main');
+      return Response.json({ content: encodeState(settings), sha });
+    }
+    assert.equal(url, SHARING_ENDPOINT);
+    assert.equal(options.method, 'PUT');
+    const body = JSON.parse(options.body);
+    assert.equal(body.branch, 'main');
+    if (body.sha !== sha) return Response.json({}, { status: 409 });
+    settings = JSON.parse(Buffer.from(body.content, 'base64').toString('utf8'));
+    sha = 'next';
+    return Response.json({ content: { sha } });
+  });
+  const before = await owner.readSharing(),
+    key = newViewKey();
+  const after = await owner.saveSharing(before.sha, { version: 1, key });
+  assert.equal(after.settings.key, key);
+  assert.deepEqual(await owner.readSharing(), after);
+  await assert.rejects(
+    owner.saveSharing(before.sha, { version: 1, key: null }),
+    /Sharing changed/
+  );
+  assert.equal((await owner.readSharing()).settings.key, key);
 });
 test('publisher refreshes changes, rotates access, and removes an inactive feed', async (t) => {
   const temp = await mkdtemp(join(tmpdir(), 'ghxst-publish-'));

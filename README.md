@@ -12,7 +12,7 @@ On another device, choose **Connect with GitHub** and use a fine-grained persona
 
 ## Share a read-only view
 
-In the owner dashboard, choose **Share**, then **Create viewer link**. When GitHub finishes publishing, choose **Copy link**. Anyone who receives the full link can view the overview, activity, notes and contributor balances. They can search the ledger and export the activity shown. The link grants no editing access and requires no GitHub account. Select **Share** and **Stop sharing** to turn off the link. A new link uses a new key. Previously downloaded information can be retained.
+In the owner dashboard, choose **Share**, then **Create viewer link**. When GitHub finishes publishing, choose **Copy link**. Anyone who receives the full link can view the overview, activity, notes and contributor balances. They can search the ledger and export the activity shown. The link grants no editing access and requires no GitHub account. Select **Share** and **Stop sharing** to turn off the link. A new link uses a new key. The previous key can still unlock archived feed revisions published while that link was active.
 
 Changes saved to the private ledger trigger its GitHub Actions publisher. The viewer checks every two minutes while open and on return to the tab. Its public feed contains an AES-GCM encrypted copy of the dashboard fields. The browser decrypts it with the random 256-bit key in the URL fragment. The credential for writing the feed is a deploy key scoped to the separate feed repository. The publisher runs independently of the Mac. Valuations reflect the latest balance recorded by the owner.
 
