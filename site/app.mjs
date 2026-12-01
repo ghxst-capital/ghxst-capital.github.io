@@ -6,7 +6,7 @@ import {
   TYPES
 } from './ledger.mjs';
 import { connection, pairedConnection } from './storage.mjs';
-import { DATA_REPO, LOCAL, OWNER } from './config.mjs';
+import { DATA_REPO, LOCAL, OWNER, PAGES } from './config.mjs';
 import {
   color,
   csvCell,
@@ -876,7 +876,10 @@ document.addEventListener('change', (e) => {
 const pair =
   new URLSearchParams(location.hash.slice(1)).get('pair') ||
   history.state?.pair;
-if (location.hash === '#mac' && window.parent !== window) {
+const originalSite = 'https://nikspiks-101.github.io/ghxst-capital-management/';
+if (window.parent === window && new URL('.', location.href).href === originalSite) {
+  location.replace(PAGES);
+} else if (location.hash === '#mac' && window.parent !== window) {
   try {
     api = await pairedConnection();
     setPacket(await api.read());
